@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Trip Split · settle up with friends</title>
+  <meta name="description" content="Split trip expenses between friends. Equal, custom or by shares. Saves to a file, no account, no server.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f6f3ec" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14201f" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23127a74'/%3E%3Cpath d='M9 12h11m0 0-3-3m3 3-3 3M23 20H12m0 0 3-3m-3 3 3 3' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- Icon sprite: one stroke, one weight -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4ZM22 2 11 13"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5ZM14 2v6h6M12 18v-6M9 15h6"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1ZM16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <header class="top">
+    <div class="top-row">
+      <span class="mark" aria-hidden="true"><svg class="ico"><use href="#i-arrow"/></svg></span>
+      <div class="title-wrap">
+        <input id="trip-name" class="trip-name" type="text" dir="auto" placeholder="Name your trip" aria-label="Trip name" maxlength="60" autocomplete="off">
+        <p id="save-state" class="save-state" aria-live="polite"></p>
+      </div>
+      <select id="currency" class="currency" aria-label="Currency"></select>
+    </div>
+    <nav class="actions" aria-label="Trip file">
+      <button class="btn ghost" data-act="open" title="Open a saved trip file"><svg class="ico"><use href="#i-open"/></svg><span class="btn-label">Open</span></button>
+      <button class="btn ghost" data-act="save" title="Save the trip as a file"><svg class="ico"><use href="#i-save"/></svg><span class="btn-label">Save file</span></button>
+      <button class="btn ghost" data-act="new" title="Start a new trip"><svg class="ico"><use href="#i-file"/></svg><span class="btn-label">New</span></button>
+      <button class="btn solid" data-act="share" title="Share the summary on WhatsApp"><svg class="ico"><use href="#i-chat"/></svg><span class="btn-label">Share</span></button>
+    </nav>
+  </header>
+
+  <section class="people" aria-labelledby="people-h">
+    <h2 id="people-h" class="sr-only">People on this trip</h2>
+    <ul id="people-list" class="chips"></ul>
+    <form id="add-person" class="add-person" autocomplete="off">
+      <input id="person-input" type="text" dir="auto" placeholder="Add a person" aria-label="Add a person" maxlength="30" enterkeyhint="done">
+      <button class="btn tonal" type="submit"><svg class="ico"><use href="#i-plus"/></svg><span>Add</span></button>
+    </form>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Sections">
+    <button role="tab" id="tab-payments" aria-controls="payments" data-tab="payments" aria-selected="true">Payments <span id="count" class="count"></span></button>
+    <button role="tab" id="tab-summary" aria-controls="summary" data-tab="summary" aria-selected="false">Settle up</button>
+  </div>
+
+  <main id="main" class="grid" data-tab="payments">
+    <section id="payments" class="panel" role="tabpanel" aria-labelledby="tab-payments"></section>
+    <section id="summary" class="panel side" role="tabpanel" aria-labelledby="tab-summary"></section>
+  </main>
+</div>
+
+<div class="dock">
+  <button class="btn solid wide" data-act="add-payment"><svg class="ico"><use href="#i-plus"/></svg><span>Add payment</span></button>
+</div>
+
+<!-- Add / edit payment -->
+<dialog id="expense-dialog" class="sheet" aria-labelledby="expense-title">
+  <form id="expense-form" novalidate autocomplete="off"></form>
+</dialog>
+
+<!-- Share -->
+<dialog id="share-dialog" class="sheet" aria-labelledby="share-title">
+  <div class="sheet-head">
+    <h2 id="share-title">Share summary</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="ico"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="sheet-body" tabindex="-1" autofocus>
+    <p class="muted">Edit the text if you like, then send it to your group chat.</p>
+    <textarea id="share-text" class="share-text" rows="12" aria-label="Message to share"></textarea>
+  </div>
+  <div class="sheet-foot">
+    <button class="btn ghost" id="share-copy"><svg class="ico"><use href="#i-copy"/></svg><span>Copy</span></button>
+    <button class="btn ghost" id="share-native" hidden><svg class="ico"><use href="#i-send"/></svg><span>More…</span></button>
+    <a class="btn solid" id="share-wa" target="_blank" rel="noopener"><svg class="ico"><use href="#i-chat"/></svg><span>Open WhatsApp</span></a>
+  </div>
+</dialog>
+
+<!-- Confirm -->
+<dialog id="confirm-dialog" class="sheet narrow" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <div class="sheet-body">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text" class="muted"></p>
+    </div>
+    <div class="sheet-foot">
+      <button class="btn ghost" value="cancel">Cancel</button>
+      <button class="btn danger" id="confirm-ok" value="ok"></button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<div class="dropzone" aria-hidden="true"><div><svg class="ico big"><use href="#i-open"/></svg><p>Drop a trip file to open it</p></div></div>
+<input id="file-input" type="file" accept=".json,.tripsplit,application/json" hidden>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
