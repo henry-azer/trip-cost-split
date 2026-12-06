@@ -68,3 +68,20 @@ test('message mentions transfers', () => {
   const msg = L.buildMessage(state, (c) => (c / 100).toFixed(2));
   assert.match(msg, /B → A: \*5\.00\*/);
 });
+
+test('several payers: fixed part + remainder split', () => {
+  const e = { amount: 10000, payers: [{ id: 'a', value: 7000 }, { id: 'b', value: null }, { id: 'c', value: null }] };
+  assert.deepEqual(L.payerAmounts(e).amounts, { a: 7000, b: 1500, c: 1500 });
+});
+
+test('balances with two payers, and legacy payerId files migrate', () => {
+  const state = {
+    trip: { name: 'T', currency: 'EGP' },
+    people: ['a', 'b', 'c'].map(P),
+    expenses: [{ id: 'e', title: 'x', amount: 9000, payers: [{ id: 'a', value: 6000 }, { id: 'b', value: null }], date: '', split: { mode: 'equal', parts: ['a', 'b', 'c'].map((id) => ({ id, value: null })) } }],
+  };
+  const net = Object.fromEntries(L.balances(state).map((r) => [r.id, r.net]));
+  assert.deepEqual(net, { a: 3000, b: 0, c: -3000 });
+  const legacy = JSON.stringify({ people: [{ id: 'a', name: 'A' }], expenses: [{ id: 'e', title: 't', amount: 100, payerId: 'a', split: { mode: 'equal', parts: [{ id: 'a' }] } }] });
+  assert.deepEqual(L.parseFile(legacy).expenses[0].payers, [{ id: 'a', value: null }]);
+});

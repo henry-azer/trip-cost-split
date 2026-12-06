@@ -12,7 +12,7 @@ const CURRENCIES = ['EGP', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'KWD', 'QAR', 'TRY
 /* ---------- state ---------- */
 let S = load() ?? L.emptyTrip();
 let fileDirty = false;
-const ui = { tab: 'payments', draft: null, fresh: null, lastPayer: null };
+const ui = { tab: 'payments', draft: null, fresh: null, lastPayers: [] };
 
 function load() {
   try {
@@ -132,11 +132,11 @@ function renderPayments() {
   } else {
     const sorted = [...S.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     body = `<ul class="card pay-list">${sorted.map((e) => {
-      const payer = person(e.payerId);
+      const pys = L.payersOf(e).map((x) => person(x.id));
       return `<li><button class="pay ${e.id === ui.fresh ? 'fresh' : ''}" data-act="edit" data-id="${e.id}">
         <span class="pay-title" dir="auto">${esc(e.title)}</span>
         <span class="pay-amount num">${fmt(e.amount)}</span>
-        <span class="pay-meta"><span class="payer">${avatar(payer)}<span dir="auto">${esc(payer.name)} paid</span></span><span>${splitLabel(e)}</span>${e.date ? `<span>${fmtDate(e.date)}</span>` : ''}</span>
+        <span class="pay-meta"><span class="payer">${pys.slice(0, 3).map((p) => avatar(p)).join('')}<span dir="auto">${esc(pys.length === 1 ? pys[0].name : pys.length === 2 ? `${pys[0].name} & ${pys[1].name}` : `${pys.length} people`)} paid</span></span><span>${splitLabel(e)}</span>${e.date ? `<span>${fmtDate(e.date)}</span>` : ''}</span>
       </button></li>`;
     }).join('')}</ul>`;
   }
@@ -192,7 +192,7 @@ function addPerson(name) {
 
 function removePerson(id) {
   const p = person(id);
-  const n = S.expenses.filter((e) => e.payerId === id || e.split.parts.some((x) => x.id === id)).length;
+  const n = S.expenses.filter((e) => L.payersOf(e).some((x) => x.id === id) || e.split.parts.some((x) => x.id === id)).length;
   if (n) { toast(`${p.name} is part of ${plural(n, 'payment')}. Edit or delete those first.`); return; }
   S.people = S.people.filter((x) => x.id !== id);
   commit();
@@ -209,7 +209,15 @@ function openExpense(id) {
     id: e?.id ?? null,
     title: e?.title ?? '',
     amount: e ? L.centsToInput(e.amount) : '',
-    payer: e?.payerId ?? (person(ui.lastPayer) ? ui.lastPayer : S.people[0].id),
+    payers: S.people.map((p) => {
+      const cur = e ? L.payersOf(e).find((x) => x.id === p.id) : null;
+      const keep = ui.lastPayers.filter(person);
+      return {
+        id: p.id,
+        on: e ? !!cur : keep.length ? keep.includes(p.id) : p.id === S.people[0].id,
+        amt: cur && cur.value != null ? L.centsToInput(cur.value) : '',
+      };
+    }),
     date: e ? e.date : today(),
     mode,
     rows: S.people.map((p) => {
@@ -256,10 +264,12 @@ function formHtml(d) {
         </div>
       </div>
       <fieldset class="field" style="border:0;padding:0;margin:0;min-inline-size:0">
-        <legend class="legend" style="padding:0;margin-block-end:6px">Who paid?</legend>
+        <legend class="legend" style="padding:0;margin-block-end:6px">Who paid? <span class="muted" style="font-weight:400">Pick one or more</span></legend>
         <div class="pills">${S.people.map((p) => `
-          <label class="pill"><input type="radio" name="payer" value="${p.id}" ${p.id === d.payer ? 'checked' : ''}><span>${avatar(p)}<span dir="auto">${esc(p.name)}</span></span></label>`).join('')}
+          <label class="pill"><input type="checkbox" name="payer" value="${p.id}" ${d.payers.find((x) => x.id === p.id).on ? 'checked' : ''}><span>${avatar(p)}<span dir="auto">${esc(p.name)}</span></span></label>`).join('')}
         </div>
+        <ul class="rows" id="payer-rows" style="margin-block-start:var(--s3)" hidden></ul>
+        <p class="hint" id="payer-hint" aria-live="polite" hidden></p>
       </fieldset>
       <fieldset class="field" style="border:0;padding:0;margin:0;min-inline-size:0">
         <div class="split-head">
@@ -318,7 +328,7 @@ function refresh(rebuild = true) {
   let msg = '';
   let isErr = false;
 
-  $$('.row', form).forEach((li) => {
+  $$('#rows .row', form).forEach((li) => {
     const r = d.rows.find((x) => x.id === li.dataset.id);
     const c = res.shares[r.id];
     $('[data-share]', li).textContent = r.on && total != null ? num(c ?? 0) : r.on ? '' : '—';
@@ -337,6 +347,45 @@ function refresh(rebuild = true) {
   else msg = `${split.parts.reduce((a, p) => a + p.value, 0)} shares in total.`;
   hint.textContent = msg;
   hint.classList.toggle('error', isErr);
+  refreshPayers(total, rebuild);
+}
+
+function payersToParts(d) {
+  return d.payers.filter((r) => r.on).map((r) => ({ id: r.id, value: r.amt.trim() === '' ? null : L.parseMoney(r.amt) ?? 0 }));
+}
+
+/** Shows the amount rows only when 2+ people paid. */
+function refreshPayers(total, rebuild) {
+  const d = ui.draft;
+  const parts = payersToParts(d);
+  const multi = parts.length > 1;
+  const ul = $('#payer-rows', form);
+  const hint = $('#payer-hint', form);
+  ul.hidden = hint.hidden = !multi;
+  if (!multi) return;
+  if (rebuild) {
+    ul.innerHTML = d.payers.filter((r) => r.on).map((r) => {
+      const p = person(r.id);
+      return `<li class="row" data-id="${r.id}">
+        <span class="row-main">${avatar(p)}<span class="name" dir="auto">${esc(p.name)}</span></span>
+        <input class="mini num" data-pf="amt" inputmode="decimal" placeholder="auto" value="${esc(r.amt)}" aria-label="Amount paid by ${esc(p.name)}">
+        <span class="share num" data-share></span></li>`;
+    }).join('');
+  }
+  const res = L.expenseShares({ amount: total ?? 0, split: { mode: 'amounts', parts } });
+  $$('.row', ul).forEach((li) => {
+    const r = d.payers.find((x) => x.id === li.dataset.id);
+    $('[data-share]', li).textContent = total != null ? num(res.shares[r.id] ?? 0) : '';
+    $('.mini', li).placeholder = total != null && r.amt.trim() === '' ? num(res.shares[r.id] ?? 0) : 'auto';
+  });
+  let msg = '';
+  let err = true;
+  if (total == null) { msg = 'Enter the amount to see what each person paid.'; err = false; }
+  else if (res.error?.type === 'over') msg = `Paid amounts add up to ${fmt(res.error.cents)} more than the total.`;
+  else if (res.error?.type === 'under') msg = `${fmt(res.error.cents)} of the total isn’t covered. Leave someone’s amount empty to cover the rest.`;
+  else { err = false; msg = res.blanks ? `${fmt(res.fixedSum)} set · ${fmt(res.rest)} left, paid equally by ${plural(res.blanks, 'other')}.` : `Together they paid ${fmt(total)}.`; }
+  hint.textContent = msg;
+  hint.classList.toggle('error', err);
 }
 
 form.addEventListener('input', (ev) => {
@@ -345,7 +394,13 @@ form.addEventListener('input', (ev) => {
   if (t.name === 'title') d.title = t.value;
   else if (t.name === 'amount') { d.amount = t.value; t.removeAttribute('aria-invalid'); }
   else if (t.name === 'date') d.date = t.value;
-  else if (t.name === 'payer') d.payer = t.value;
+  else if (t.name === 'payer') {
+    if (!t.checked && d.payers.filter((x) => x.on).length === 1) { t.checked = true; return; }
+    d.payers.find((x) => x.id === t.value).on = t.checked;
+    refresh();
+    return;
+  }
+  else if (t.dataset.pf) d.payers.find((x) => x.id === t.closest('.row').dataset.id).amt = t.value;
   else if (t.name === 'mode') { d.mode = t.value; refresh(); return; }
   else if (t.dataset.f) {
     const r = d.rows.find((x) => x.id === t.closest('.row').dataset.id);
@@ -390,10 +445,13 @@ form.addEventListener('submit', (ev) => {
   const res = L.expenseShares({ amount, split });
   if (res.error) return fail($('#split-hint', form).textContent, null);
 
-  const rec = { id: d.id ?? L.uid(), title: d.title.trim() || 'Payment', amount, payerId: d.payer, date: d.date || '', split };
+  const payers = payersToParts(d);
+  const pres = L.expenseShares({ amount, split: { mode: 'amounts', parts: payers } });
+  if (pres.error) return fail($('#payer-hint', form).textContent || 'Check who paid.', null);
+  const rec = { id: d.id ?? L.uid(), title: d.title.trim() || 'Payment', amount, payers, date: d.date || '', split };
   if (d.id) S.expenses = S.expenses.map((x) => (x.id === d.id ? rec : x));
   else S.expenses.push(rec);
-  ui.lastPayer = d.payer;
+  ui.lastPayers = payers.map((p) => p.id);
   ui.fresh = rec.id;
   dlg.close();
   commit();
@@ -452,16 +510,16 @@ async function newTrip() {
 function sampleTrip() {
   const ppl = ['Sara', 'Omar', 'Lina', 'Karim'].map((name, c) => ({ id: L.uid(), name, c }));
   const [s, o, l, k] = ppl.map((p) => p.id);
-  const eq = (title, amount, payerId, ids, date) => ({ id: L.uid(), title, amount, payerId, date, split: { mode: 'equal', parts: ids.map((id) => ({ id, value: null })) } });
+  const eq = (title, amount, payerId, ids, date) => ({ id: L.uid(), title, amount, payers: [].concat(payerId).map((id) => ({ id, value: null })), date, split: { mode: 'equal', parts: ids.map((id) => ({ id, value: null })) } });
   S = {
     trip: { name: S.trip.name || 'Dahab weekend', currency: S.trip.currency },
     people: ppl,
     expenses: [
-      eq('Hotel, 2 nights', 640000, s, [s, o, l, k], '2026-11-12'),
+      eq('Hotel, 2 nights', 640000, [s, o], [s, o, l, k], '2026-11-12'),
       eq('Beach dinner', 182000, o, [s, o, l, k], '2026-11-12'),
-      { id: L.uid(), title: 'Snorkelling trip', amount: 200000, payerId: k, date: '2026-11-13', split: { mode: 'amounts', parts: [{ id: s, value: null }, { id: o, value: null }, { id: l, value: 30000 }, { id: k, value: null }] } },
+      { id: L.uid(), title: 'Snorkelling trip', amount: 200000, payers: [{ id: k, value: null }], date: '2026-11-13', split: { mode: 'amounts', parts: [{ id: s, value: null }, { id: o, value: null }, { id: l, value: 30000 }, { id: k, value: null }] } },
       eq('Taxi to the airport', 60000, l, [l, k, o], '2026-11-14'),
-      { id: L.uid(), title: 'Groceries', amount: 90000, payerId: s, date: '2026-11-13', split: { mode: 'shares', parts: [{ id: s, value: 2 }, { id: o, value: 1 }, { id: l, value: 1 }] } },
+      { id: L.uid(), title: 'Groceries', amount: 90000, payers: [{ id: s, value: null }], date: '2026-11-13', split: { mode: 'shares', parts: [{ id: s, value: 2 }, { id: o, value: 1 }, { id: l, value: 1 }] } },
     ],
   };
   fileDirty = true; persist(); render();

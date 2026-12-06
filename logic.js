@@ -101,6 +101,19 @@ export function expenseShares(e) {
   return { shares, fixedSum, rest, blanks: blanks.length };
 }
 
+/* ---------- who paid ---------- */
+// expense.payers = [{ id, value }]  value = cents that person paid, or null = share what is left equally.
+// Old files had a single payerId; payersOf() reads both.
+export function payersOf(e) {
+  return Array.isArray(e.payers) && e.payers.length ? e.payers : [{ id: e.payerId, value: null }];
+}
+
+/** Returns { amounts: {personId: cents}, error? } using the same rules as custom amounts. */
+export function payerAmounts(e) {
+  const r = expenseShares({ amount: e.amount, split: { mode: 'amounts', parts: payersOf(e) } });
+  return { amounts: r.shares, error: r.error, fixedSum: r.fixedSum, rest: r.rest, blanks: r.blanks };
+}
+
 /* ---------- whole trip ---------- */
 
 /** net > 0: the group owes this person. net < 0: this person owes the group. */
@@ -109,7 +122,8 @@ export function balances(state) {
   for (const e of state.expenses) {
     const { shares, error } = expenseShares(e);
     if (error) continue;
-    if (rows.has(e.payerId)) rows.get(e.payerId).paid += e.amount;
+    const pa = payerAmounts(e);
+    if (!pa.error) for (const [id, c] of Object.entries(pa.amounts)) if (rows.has(id)) rows.get(id).paid += c;
     for (const [id, c] of Object.entries(shares)) if (rows.has(id)) rows.get(id).owed += c;
   }
   for (const r of rows.values()) r.net = r.paid - r.owed;
@@ -187,12 +201,14 @@ export function parseFile(text) {
     const amount = Number.isInteger(e?.amount) && e.amount >= 0 ? e.amount : null;
     const mode = MODES.includes(e?.split?.mode) ? e.split.mode : null;
     const parts = Array.isArray(e?.split?.parts) ? e.split.parts.filter((p) => ids.has(p?.id)) : [];
-    if (amount === null || !mode || !ids.has(e?.payerId)) throw new Error(`Payment ${i + 1} is damaged.`);
+    const rawPayers = Array.isArray(e?.payers) ? e.payers : e?.payerId ? [{ id: e.payerId, value: null }] : [];
+    const payers = rawPayers.filter((p) => ids.has(p?.id)).map((p) => ({ id: p.id, value: p.value == null ? null : Number(p.value) }));
+    if (amount === null || !mode || !payers.length) throw new Error(`Payment ${i + 1} is damaged.`);
     return {
       id: str(e.id) || uid(),
       title: str(e.title).trim() || 'Payment',
       amount,
-      payerId: e.payerId,
+      payers,
       date: /^\d{4}-\d{2}-\d{2}$/.test(str(e.date)) ? e.date : '',
       split: { mode, parts: parts.map((p) => ({ id: p.id, value: p.value == null ? null : Number(p.value) })) },
     };
