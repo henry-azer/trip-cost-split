@@ -40,6 +40,7 @@ const num = (c) => new Intl.NumberFormat('en', { minimumFractionDigits: 2, maxim
 const initial = (n) => Array.from(n.trim())[0]?.toUpperCase() ?? '?';
 const avatar = (p, cls = '') => `<span class="avatar ${cls}" style="--h:${HUES[p.c % HUES.length]}" aria-hidden="true">${esc(initial(p.name))}</span>`;
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const fmtDay = (iso) => new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso + 'T12:00:00'));
 const fmtDate = (iso) => (iso ? new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00')) : '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -100,6 +101,23 @@ function render() {
   ui.fresh = null;
 }
 
+
+function payerText(e) {
+  const p = L.payersOf(e).map((x) => person(x.id).name);
+  return p.length === 1 ? p[0] : p.length === 2 ? `${p[0]} & ${p[1]}` : `${p.length} people`;
+}
+function forText(e) {
+  const n = e.split.parts.length;
+  if (n === S.people.length) return 'everyone';
+  const names = e.split.parts.map((x) => person(x.id).name);
+  return n <= 2 ? names.join(' & ') : plural(n, 'person').replace('persons', 'people');
+}
+function modeTag(e) { return e.split.mode === 'amounts' ? 'custom amounts' : e.split.mode === 'shares' ? 'by shares' : ''; }
+function stack(ids, max = 4) {
+  const ps = ids.map(person);
+  return `<span class="stk">${ps.slice(0, max).map((p) => avatar(p)).join('')}${ps.length > max ? `<span class="avatar more">+${ps.length - max}</span>` : ''}</span>`;
+}
+
 function splitLabel(e) {
   const n = e.split.parts.length;
   if (e.split.mode === 'amounts') return `Custom amounts · ${plural(n, 'person').replace('persons', 'people')}`;
@@ -131,14 +149,25 @@ function renderPayments() {
     </div>`;
   } else {
     const sorted = [...S.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    body = `<ul class="card pay-list">${sorted.map((e) => {
+    const rowsHtml = sorted.map((e, i) => {
       const pys = L.payersOf(e).map((x) => person(x.id));
-      return `<li><button class="pay ${e.id === ui.fresh ? 'fresh' : ''}" data-act="edit" data-id="${e.id}">
-        <span class="pay-title" dir="auto">${esc(e.title)}</span>
-        <span class="pay-amount num">${fmt(e.amount)}</span>
-        <span class="pay-meta"><span class="payer">${pys.slice(0, 3).map((p) => avatar(p)).join('')}<span dir="auto">${esc(pys.length === 1 ? pys[0].name : pys.length === 2 ? `${pys[0].name} & ${pys[1].name}` : `${pys.length} people`)} paid</span></span><span>${splitLabel(e)}</span>${e.date ? `<span>${fmtDate(e.date)}</span>` : ''}</span>
+      const pids = L.payersOf(e).map((x) => x.id);
+      return `<li data-id="${e.id}"><button class="pay vc ${e.id === ui.fresh ? 'fresh' : ''}" data-act="edit" data-id="${e.id}">
+        <span class="vc-top"><span class="vc-t"><span class="pay-title" dir="auto">${esc(e.title)}</span>${modeTag(e) ? `<span class="vc-date">${modeTag(e)}</span>` : ''}</span><span class="pay-amount num">${fmt(e.amount)}</span></span>
+        <span class="vc-foot">
+          <span class="vc-col"><span class="vc-lab">Paid by</span><span class="vc-val">${stack(pids, 3)}<span class="who" dir="auto">${esc(payerText(e))}</span></span></span>
+          <span class="vc-col"><span class="vc-lab">Split between</span><span class="vc-val">${stack(e.split.parts.map((x) => x.id), 2)}<span class="who" dir="auto">${esc(e.split.parts.length === S.people.length ? 'Everyone' : e.split.parts.length <= 2 ? forText(e) : plural(e.split.parts.length, 'person').replace('persons', 'people'))}</span></span></span>
+        </span>
       </button></li>`;
-    }).join('')}</ul>`;
+    });
+    const groups = [];
+    sorted.forEach((e, i) => {
+      if (!groups.length || groups[groups.length - 1].d !== e.date) groups.push({ d: e.date, rows: [] });
+      groups[groups.length - 1].rows.push(rowsHtml[i]);
+    });
+    const canSort = groups.some((g) => g.rows.length > 1);
+    body = (canSort ? '<p class="sort-hint">Press and hold a payment, then drag to reorder it within its day.</p>' : '') +
+      groups.map((g) => `<h3 class="day">${g.d ? fmtDay(g.d) : 'No date'}</h3><ul class="pay-list" data-date="${g.d}">${g.rows.join('')}</ul>`).join('');
   }
   $('#payments').innerHTML = head + body;
 }
@@ -450,7 +479,7 @@ form.addEventListener('submit', (ev) => {
   if (pres.error) return fail($('#payer-hint', form).textContent || 'Check who paid.', null);
   const rec = { id: d.id ?? L.uid(), title: d.title.trim() || 'Payment', amount, payers, date: d.date || '', split };
   if (d.id) S.expenses = S.expenses.map((x) => (x.id === d.id ? rec : x));
-  else S.expenses.push(rec);
+  else S.expenses.unshift(rec);
   ui.lastPayers = payers.map((p) => p.id);
   ui.fresh = rec.id;
   dlg.close();
@@ -583,3 +612,115 @@ render();
 
 // Demo link: ?sample loads a sample trip when the browser has no saved one.
 if (new URLSearchParams(location.search).has('sample') && !S.people.length) sampleTrip();
+
+
+/* ---------- reorder payments within a day: press and hold, then drag (Alt+Up/Down on keyboard) ---------- */
+function moveInDay(id, toIndex) {
+  const e = S.expenses.find((x) => x.id === id);
+  const sameDay = S.expenses.filter((x) => x.date === e.date);
+  const from = sameDay.indexOf(e);
+  toIndex = Math.max(0, Math.min(sameDay.length - 1, toIndex));
+  if (from === toIndex) return false;
+  const slots = S.expenses.map((x, i) => (x.date === e.date ? i : -1)).filter((i) => i >= 0);
+  sameDay.splice(from, 1);
+  sameDay.splice(toIndex, 0, e);
+  slots.forEach((slot, k) => (S.expenses[slot] = sameDay[k]));
+  return true;
+}
+
+const HOLD_MS = 320;
+let drag = null;
+let suppressClick = false;
+
+$('#payments').addEventListener('pointerdown', (ev) => {
+  const li = ev.target.closest('.pay-list > li');
+  if (!li || (ev.pointerType === 'mouse' && ev.button !== 0) || drag) return;
+  const list = li.parentElement;
+  if (list.children.length < 2) return;
+  const st = { li, list, id: li.dataset.id, x: ev.clientX, y: ev.clientY, pid: ev.pointerId, active: false, timer: 0 };
+  st.timer = setTimeout(() => startDrag(st), HOLD_MS);
+  drag = st;
+});
+
+function startDrag(st) {
+  st.active = true;
+  const items = [...st.list.children];
+  st.items = items;
+  st.rects = items.map((el) => el.getBoundingClientRect());
+  st.from = items.indexOf(st.li);
+  st.to = st.from;
+  st.step = st.rects[1].top - st.rects[0].top;
+  st.startY = st.y;
+  st.li.classList.add('lifting');
+  st.list.classList.add('sorting');
+  navigator.vibrate?.(12);
+  getSelection()?.removeAllRanges();
+  try { st.li.setPointerCapture(st.pid); } catch { /* touch capture is implicit */ }
+}
+
+function cancelHold() {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  if (!drag.active) drag = null;
+}
+
+function moveDrag(y) {
+  const st = drag;
+  const lo = st.rects[0].top - st.rects[st.from].top;
+  const hi = st.rects[st.items.length - 1].top - st.rects[st.from].top;
+  const dy = Math.max(lo, Math.min(hi, y - st.startY));
+  st.li.style.transform = `translateY(${dy}px) scale(1.02)`;
+  const center = st.rects[st.from].top + st.rects[st.from].height / 2 + dy;
+  const to = st.rects.filter((r, i) => i !== st.from && r.top + r.height / 2 <= center + 0.5).length;
+  st.to = to;
+  st.items.forEach((el, i) => {
+    if (el === st.li) return;
+    let shift = 0;
+    if (st.from < to && i > st.from && i <= to) shift = -st.step;
+    if (st.from > to && i >= to && i < st.from) shift = st.step;
+    el.style.transform = shift ? `translateY(${shift}px)` : '';
+  });
+}
+
+addEventListener('pointermove', (ev) => {
+  if (!drag || ev.pointerId !== drag.pid) return;
+  if (!drag.active) {
+    if (Math.hypot(ev.clientX - drag.x, ev.clientY - drag.y) > 8) cancelHold();
+    return;
+  }
+  moveDrag(ev.clientY);
+});
+
+// once the hold has fired, stop the page from scrolling under the finger
+addEventListener('touchmove', (ev) => { if (drag?.active) ev.preventDefault(); }, { passive: false });
+addEventListener('contextmenu', (ev) => { if (drag && ev.target.closest('.pay-list')) ev.preventDefault(); });
+
+function endDrag(cancelled) {
+  if (!drag) return;
+  const st = drag;
+  clearTimeout(st.timer);
+  drag = null;
+  if (!st.active) return;
+  suppressClick = true;
+  setTimeout(() => (suppressClick = false), 0);
+  st.list.classList.remove('sorting');
+  st.items.forEach((el) => { el.style.transform = ''; });
+  st.li.classList.remove('lifting');
+  if (!cancelled && st.to !== st.from && moveInDay(st.id, st.to)) { ui.fresh = null; commit(); }
+}
+addEventListener('pointerup', () => endDrag(false));
+addEventListener('pointercancel', () => endDrag(true));
+addEventListener('click', (ev) => { if (suppressClick) { ev.stopPropagation(); ev.preventDefault(); } }, true);
+
+$('#payments').addEventListener('keydown', (ev) => {
+  const btn = ev.target.closest('.pay');
+  if (!btn || !ev.altKey || !['ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+  ev.preventDefault();
+  const id = btn.dataset.id;
+  const e = S.expenses.find((x) => x.id === id);
+  const idx = S.expenses.filter((x) => x.date === e.date).indexOf(e);
+  if (moveInDay(id, idx + (ev.key === 'ArrowUp' ? -1 : 1))) {
+    commit();
+    $(`.pay[data-id="${id}"]`)?.focus();
+  }
+});
