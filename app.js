@@ -490,12 +490,24 @@ form.addEventListener('submit', (ev) => {
 /* ---------- share ---------- */
 function openShare() {
   if (!S.expenses.length) { toast('Add a payment first'); return; }
-  const ta = $('#share-text');
-  ta.value = L.buildMessage(S, fmt);
-  syncShare();
+  buildShare();
   $('#share-native').hidden = !navigator.share;
+  $('#share-file').hidden = !canShareFile();
   $('#share-dialog').showModal();
 }
+function buildShare() {
+  $('#share-text').value = L.buildMessage(S, fmt, { payments: $('#share-payments').checked, fmtDate });
+  syncShare();
+}
+$('#share-payments').addEventListener('change', buildShare);
+const tripFile = () => new File([L.serialize(S)], `${slug(S.trip.name)}.tripsplit.json`, { type: 'application/json' });
+function canShareFile() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [tripFile()] })); } catch { return false; }
+}
+$('#share-file').addEventListener('click', async () => {
+  try { await navigator.share({ files: [tripFile()], title: S.trip.name || 'Trip', text: 'Open this file in Trip Split to see and edit the trip.' }); fileDirty = false; render(); }
+  catch (e) { if (e.name !== 'AbortError') toast('Could not share the file'); }
+});
 function syncShare() {
   $('#share-wa').href = `https://wa.me/?text=${encodeURIComponent($('#share-text').value)}`;
 }
@@ -508,16 +520,30 @@ $('#share-native').addEventListener('click', () => navigator.share({ text: $('#s
 
 /* ---------- files ---------- */
 const slug = (s) => (s.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'trip');
-function saveFile() {
-  const blob = new Blob([L.serialize(S)], { type: 'application/json' });
+async function saveFile() {
+  const file = tripFile();
+  const done = (msg) => { fileDirty = false; render(); toast(msg); };
+  try {
+    // Desktop Chrome / Edge: let the user pick the folder and name.
+    if (window.showSaveFilePicker) {
+      const h = await showSaveFilePicker({ suggestedName: file.name, types: [{ description: 'Trip Split file', accept: { 'application/json': ['.json'] } }] });
+      const w = await h.createWritable(); await w.write(file); await w.close();
+      return done('Trip saved');
+    }
+    // Phones: the share sheet offers "Save to Files", Drive, WhatsApp...
+    if (matchMedia('(pointer: coarse)').matches && canShareFile()) {
+      await navigator.share({ files: [file], title: S.trip.name || 'Trip' });
+      return done('Trip file ready');
+    }
+  } catch (e) {
+    if (e.name === 'AbortError') return; // user closed the picker
+  }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `${slug(S.trip.name)}.tripsplit.json`;
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  fileDirty = false;
-  render();
-  toast('Trip saved as a file');
+  done('Trip saved to your Downloads');
 }
 async function openFile(file) {
   if (!file) return;

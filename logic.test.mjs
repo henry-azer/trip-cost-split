@@ -85,3 +85,19 @@ test('balances with two payers, and legacy payerId files migrate', () => {
   const legacy = JSON.stringify({ people: [{ id: 'a', name: 'A' }], expenses: [{ id: 'e', title: 't', amount: 100, payerId: 'a', split: { mode: 'equal', parts: [{ id: 'a' }] } }] });
   assert.deepEqual(L.parseFile(legacy).expenses[0].payers, [{ id: 'a', value: null }]);
 });
+
+test('message lists every payment with payers and split', () => {
+  const state = {
+    trip: { name: 'Rome', currency: 'EUR' },
+    people: ['a', 'b', 'c'].map(P),
+    expenses: [
+      { id: 'e1', title: 'Hotel', amount: 9000, payers: [{ id: 'a', value: 6000 }, { id: 'b', value: null }], date: '2026-11-12', split: { mode: 'equal', parts: ['a', 'b', 'c'].map((id) => ({ id, value: null })) } },
+      { id: 'e2', title: 'Taxi', amount: 1000, payers: [{ id: 'c', value: null }], date: '2026-11-13', split: { mode: 'amounts', parts: [{ id: 'a', value: 400 }, { id: 'c', value: null }] } },
+    ],
+  };
+  const msg = L.buildMessage(state, (c) => (c / 100).toFixed(2));
+  assert.match(msg, /\*Payments\* \(2\)/);
+  assert.match(msg, /Paid by A 60\.00, B 30\.00; split equally between A, B, C/);
+  assert.match(msg, /Paid by C; custom: A 4\.00, C 6\.00/);
+  assert.doesNotMatch(L.buildMessage(state, (c) => c, { payments: false }), /\*Payments\*/);
+});

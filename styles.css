@@ -489,3 +489,13 @@ body:has(dialog[open]) { overflow: hidden; }
 .pay-list.sorting .pay { cursor: grabbing; }
 li.lifting .pay.vc { box-shadow: var(--shadow-lg); border-color: var(--brand); background: var(--surface); }
 li.lifting .pay.vc { transition: box-shadow 160ms ease, border-color 160ms ease; }
+
+/* switch */
+.toggle { display: inline-flex; align-items: center; gap: var(--s3); font-size: var(--t-sm); font-weight: 600; cursor: pointer; min-block-size: 40px; }
+.toggle input { position: absolute; opacity: 0; inline-size: 1px; block-size: 1px; }
+.toggle .track { inline-size: 42px; block-size: 24px; border-radius: 999px; background: var(--line-strong); position: relative; flex: none; transition: background-color 180ms ease; }
+.toggle .track::after { content: ''; position: absolute; inset-block-start: 3px; inset-inline-start: 3px; inline-size: 18px; block-size: 18px; border-radius: 50%; background: var(--surface); box-shadow: var(--shadow-sm); transition: transform 200ms var(--ease-out); }
+.toggle input:checked + .track { background: var(--brand); }
+.toggle input:checked + .track::after { transform: translateX(18px); }
+:dir(rtl) .toggle input:checked + .track::after { transform: translateX(-18px); }
+.toggle input:focus-visible + .track { outline: 2px solid var(--brand); outline-offset: 2px; }

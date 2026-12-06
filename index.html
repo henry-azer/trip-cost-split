@@ -90,10 +90,12 @@
   </div>
   <div class="sheet-body" tabindex="-1" autofocus>
     <p class="muted">Edit the text if you like, then send it to your group chat.</p>
+    <label class="toggle"><input type="checkbox" id="share-payments" checked><span class="track" aria-hidden="true"></span><span>Include every payment</span></label>
     <textarea id="share-text" class="share-text" rows="12" aria-label="Message to share"></textarea>
   </div>
   <div class="sheet-foot">
     <button class="btn ghost" id="share-copy"><svg class="ico"><use href="#i-copy"/></svg><span>Copy</span></button>
+    <button class="btn ghost" id="share-file" hidden><svg class="ico"><use href="#i-save"/></svg><span>Send trip file</span></button>
     <button class="btn ghost" id="share-native" hidden><svg class="ico"><use href="#i-send"/></svg><span>More…</span></button>
     <a class="btn solid" id="share-wa" target="_blank" rel="noopener"><svg class="ico"><use href="#i-chat"/></svg><span>Open WhatsApp</span></a>
   </div>

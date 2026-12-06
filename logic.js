@@ -154,7 +154,8 @@ export function totalSpent(state) {
 
 /* ---------- WhatsApp text ---------- */
 
-export function buildMessage(state, fmt) {
+export function buildMessage(state, fmt, opts = {}) {
+  const { payments = true, fmtDate = (d) => d } = opts;
   const name = (id) => state.people.find((p) => p.id === id)?.name ?? '?';
   const rows = balances(state);
   const transfers = settle(rows);
@@ -172,7 +173,29 @@ export function buildMessage(state, fmt) {
     const word = r.net > 0 ? `gets back ${fmt(r.net)}` : r.net < 0 ? `owes ${fmt(-r.net)}` : 'is settled';
     L.push(`• ${name(r.id)} ${word} (paid ${fmt(r.paid)}, share ${fmt(r.owed)})`);
   }
+  if (payments && state.expenses.length) {
+    L.push('');
+    L.push(`*Payments* (${n})`);
+    const sorted = [...state.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    for (const e of sorted) L.push(...paymentLines(e, name, fmt, fmtDate));
+  }
+  L.push('');
+  L.push('_Made with Trip Split_');
   return L.join('\n');
+}
+
+/** Human readable lines for one payment: title, who paid, who it was for. */
+export function paymentLines(e, name, fmt, fmtDate = (d) => d) {
+  const paid = payerAmounts(e);
+  const payers = payersOf(e);
+  const paidBy = payers.length === 1 ? name(payers[0].id) : payers.map((p) => `${name(p.id)} ${fmt(paid.amounts[p.id] ?? 0)}`).join(', ');
+  const { shares } = expenseShares(e);
+  const parts = e.split.parts;
+  let forWho;
+  if (e.split.mode === 'equal') forWho = `split equally between ${parts.map((p) => name(p.id)).join(', ')}`;
+  else forWho = `${e.split.mode === 'shares' ? 'by shares' : 'custom'}: ${parts.map((p) => `${name(p.id)} ${fmt(shares[p.id] ?? 0)}`).join(', ')}`;
+  const date = e.date ? ` · ${fmtDate(e.date)}` : '';
+  return [`• *${e.title}* ${fmt(e.amount)}${date}`, `   Paid by ${paidBy}; ${forWho}`];
 }
 
 /* ---------- file format ---------- */
