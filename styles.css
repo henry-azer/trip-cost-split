@@ -452,3 +452,13 @@ body.dropping .dropzone { display: grid; }
   #share-wa { order: -1; inline-size: 100%; }
   #share-dialog .sheet-foot .btn:not(#share-wa) { flex: 1; }
 }
+
+/* sheets: never pan sideways on touch */
+dialog { touch-action: pan-y; overscroll-behavior: contain; }
+.sheet-body { overflow-x: hidden; min-inline-size: 0; touch-action: pan-y; }
+.sheet-body > *, .two > *, .field, .rows, .row { min-inline-size: 0; max-inline-size: 100%; }
+.two { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.input[type='date'] { min-inline-size: 0; -webkit-appearance: none; appearance: none; text-align: start; }
+.row { grid-template-columns: minmax(0, 1fr) auto auto; }
+body:has(dialog[open]) { overflow: hidden; }
+@media (max-width: 420px) { .two { grid-template-columns: minmax(0, 1fr); } }
