@@ -66,7 +66,7 @@ test('file round trip and validation', () => {
 test('message mentions transfers', () => {
   const state = { trip: { name: 'Rome', currency: 'EUR' }, people: ['a', 'b'].map(P), expenses: [eq('e1', 1000, 'a', ['a', 'b'])] };
   const msg = L.buildMessage(state, (c) => (c / 100).toFixed(2));
-  assert.match(msg, /B → A: \*5\.00\*/);
+  assert.match(msg, /\*B\* ➜ \*A\*\n    5\.00/);
 });
 
 test('several payers: fixed part + remainder split', () => {
@@ -96,8 +96,9 @@ test('message lists every payment with payers and split', () => {
     ],
   };
   const msg = L.buildMessage(state, (c) => (c / 100).toFixed(2));
-  assert.match(msg, /\*Payments\* \(2\)/);
-  assert.match(msg, /Paid by A 60\.00, B 30\.00; split equally between A, B, C/);
-  assert.match(msg, /Paid by C; custom: A 4\.00, C 6\.00/);
-  assert.doesNotMatch(L.buildMessage(state, (c) => c, { payments: false }), /\*Payments\*/);
+  assert.match(msg, /🧾 \*PAYMENTS\*/);
+  assert.match(msg, /💳 A 60\.00 \+ B 30\.00\n    👥 Equally: A, B, C/);
+  assert.match(msg, /💳 C\n    👥 Custom: A 4\.00, C 6\.00/);
+  assert.ok(msg.indexOf('📅 *2026-11-13*') < msg.indexOf('📅 *2026-11-12*'));
+  assert.doesNotMatch(L.buildMessage(state, (c) => c, { payments: false }), /PAYMENTS/);
 });

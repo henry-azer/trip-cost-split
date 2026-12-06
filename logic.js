@@ -155,47 +155,71 @@ export function totalSpent(state) {
 /* ---------- WhatsApp text ---------- */
 
 export function buildMessage(state, fmt, opts = {}) {
-  const { payments = true, fmtDate = (d) => d } = opts;
+  const { payments = true, fmtDay = (d) => d } = opts;
   const name = (id) => state.people.find((p) => p.id === id)?.name ?? '?';
   const rows = balances(state);
   const transfers = settle(rows);
   const n = state.expenses.length;
-  const L = [];
-  L.push(`*${state.trip.name || 'Our trip'}* · settle up`);
-  L.push(`Total spent: ${fmt(totalSpent(state))} across ${n} payment${n === 1 ? '' : 's'}`);
-  L.push('');
-  L.push('*Who pays whom*');
-  if (!transfers.length) L.push('All square, nobody owes anything.');
-  for (const t of transfers) L.push(`• ${name(t.from)} → ${name(t.to)}: *${fmt(t.amount)}*`);
-  L.push('');
-  L.push('*Balances*');
+  const bar = '━━━━━━━━━━━━━━';
+  const out = [];
+
+  out.push(`🧳 *${state.trip.name || 'Our trip'}*`);
+  out.push(`_${n} payment${n === 1 ? '' : 's'} · ${state.people.length} people_`);
+  out.push('');
+  out.push(`💰 *Total spent:* ${fmt(totalSpent(state))}`);
+
+  out.push('');
+  out.push(bar);
+  out.push('✅ *SETTLE UP*');
+  out.push('');
+  if (!transfers.length) out.push('All square, nobody owes anything 🎉');
+  transfers.forEach((t, k) => {
+    out.push(`${k + 1}. *${name(t.from)}* ➜ *${name(t.to)}*`);
+    out.push(`    ${fmt(t.amount)}`);
+  });
+
+  out.push('');
+  out.push(bar);
+  out.push('⚖️ *BALANCES*');
+  out.push('');
   for (const r of [...rows].sort((a, b) => b.net - a.net)) {
-    const word = r.net > 0 ? `gets back ${fmt(r.net)}` : r.net < 0 ? `owes ${fmt(-r.net)}` : 'is settled';
-    L.push(`• ${name(r.id)} ${word} (paid ${fmt(r.paid)}, share ${fmt(r.owed)})`);
+    const line = r.net > 0 ? `🟢 *${name(r.id)}* gets back ${fmt(r.net)}` : r.net < 0 ? `🔴 *${name(r.id)}* owes ${fmt(-r.net)}` : `⚪ *${name(r.id)}* is settled`;
+    out.push(line);
+    out.push(`    _Paid ${fmt(r.paid)} · share ${fmt(r.owed)}_`);
   }
-  if (payments && state.expenses.length) {
-    L.push('');
-    L.push(`*Payments* (${n})`);
-    const sorted = [...state.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    for (const e of sorted) L.push(...paymentLines(e, name, fmt, fmtDate));
+
+  if (payments && n) {
+    out.push('');
+    out.push(bar);
+    out.push('🧾 *PAYMENTS*');
+    const dated = [...state.expenses].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    let last;
+    for (const e of dated) {
+      if (e.date !== last) {
+        out.push('');
+        out.push(`📅 *${e.date ? fmtDay(e.date) : 'No date'}*`);
+        last = e.date;
+      }
+      out.push(...paymentLines(e, name, fmt));
+    }
   }
-  L.push('');
-  L.push('_Made with Trip Split_');
-  return L.join('\n');
+
+  out.push('');
+  out.push('_Made with Trip Split_');
+  return out.join('\n');
 }
 
-/** Human readable lines for one payment: title, who paid, who it was for. */
-export function paymentLines(e, name, fmt, fmtDate = (d) => d) {
+/** Lines for one payment (date is shown by the group header). */
+export function paymentLines(e, name, fmt) {
   const paid = payerAmounts(e);
   const payers = payersOf(e);
-  const paidBy = payers.length === 1 ? name(payers[0].id) : payers.map((p) => `${name(p.id)} ${fmt(paid.amounts[p.id] ?? 0)}`).join(', ');
+  const paidBy = payers.length === 1 ? name(payers[0].id) : payers.map((p) => `${name(p.id)} ${fmt(paid.amounts[p.id] ?? 0)}`).join(' + ');
   const { shares } = expenseShares(e);
   const parts = e.split.parts;
-  let forWho;
-  if (e.split.mode === 'equal') forWho = `split equally between ${parts.map((p) => name(p.id)).join(', ')}`;
-  else forWho = `${e.split.mode === 'shares' ? 'by shares' : 'custom'}: ${parts.map((p) => `${name(p.id)} ${fmt(shares[p.id] ?? 0)}`).join(', ')}`;
-  const date = e.date ? ` · ${fmtDate(e.date)}` : '';
-  return [`• *${e.title}* ${fmt(e.amount)}${date}`, `   Paid by ${paidBy}; ${forWho}`];
+  const forWho = e.split.mode === 'equal'
+    ? `Equally: ${parts.map((p) => name(p.id)).join(', ')}`
+    : `${e.split.mode === 'shares' ? 'By shares' : 'Custom'}: ${parts.map((p) => `${name(p.id)} ${fmt(shares[p.id] ?? 0)}`).join(', ')}`;
+  return [`▫️ *${e.title}* · ${fmt(e.amount)}`, `    💳 ${paidBy}`, `    👥 ${forWho}`];
 }
 
 /* ---------- file format ---------- */

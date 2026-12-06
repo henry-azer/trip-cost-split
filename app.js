@@ -41,6 +41,7 @@ const initial = (n) => Array.from(n.trim())[0]?.toUpperCase() ?? '?';
 const avatar = (p, cls = '') => `<span class="avatar ${cls}" style="--h:${HUES[p.c % HUES.length]}" aria-hidden="true">${esc(initial(p.name))}</span>`;
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const fmtDay = (iso) => new Intl.DateTimeFormat('en', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(iso + 'T12:00:00'));
+const fmtDayShort = (iso) => new Intl.DateTimeFormat('en', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00'));
 const fmtDate = (iso) => (iso ? new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00')) : '');
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
@@ -496,7 +497,7 @@ function openShare() {
   $('#share-dialog').showModal();
 }
 function buildShare() {
-  $('#share-text').value = L.buildMessage(S, fmt, { payments: $('#share-payments').checked, fmtDate });
+  $('#share-text').value = L.buildMessage(S, fmt, { payments: $('#share-payments').checked, fmtDay: fmtDayShort });
   syncShare();
 }
 $('#share-payments').addEventListener('change', buildShare);
